@@ -1,0 +1,10 @@
+[project]
+name = "cot-signal"
+version = "0.1.0"
+description = "CFTC COT data fetcher and position x price cross analysis"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[tool.ruff]
+line-length = 100
