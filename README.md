@@ -48,12 +48,12 @@ python3 cot_cross.py --self-test
 价格层是可选的：
 
 ```sh
-export TUSHARE_TOKEN=你的token   # 只从环境变量读取，不会写进任何文件
+export TUSHARE_TOKEN=你的token   # 也可以写进项目根 .env（已在 .gitignore 中）
 python3 cot_prices.py --probe    # 先确认每个品种的代理合约能取到数据
 python3 cot_cross.py             # 交叉表里就会多出「盲区Δ%」一列
 ```
 
-没有 token 也能正常出表，只是价格列标记为缺失，结论降级为「仅持仓口径」。
+没有 token 也能正常出表，只是价格列标记为缺失，结论降级为「仅持仓口径」。换成别的行情源时，只要在 `cot_prices.py` 里替换取数函数并返回同样的收盘价序列即可。
 
 ## 输出
 
