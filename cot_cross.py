@@ -116,6 +116,25 @@ def pick_index(rows, target):
     return le[-1]
 
 
+def week_start(report_iso):
+    day = datetime.fromisoformat(report_iso).date()
+    return day - timedelta(days=day.weekday())
+
+
+def weekly_nets(rows, column, report_iso, window=52):
+    """Latest available value per calendar week as of the selected snapshot."""
+    anchor = week_start(report_iso)
+    first = anchor - timedelta(weeks=window - 1)
+    by_week = {}
+    for row in rows:
+        if row["报告日"] > report_iso:
+            break
+        week = week_start(row["报告日"])
+        if week >= first and (value := to_int(row.get(column))) is not None:
+            by_week[week] = value
+    return by_week
+
+
 def pct_rank(net_series, current, window=52):
     """近 window 周内 Net <= current 的占比（rank-based）。返回 (分位%, 实际窗口长度)。"""
     vals = [n for n in net_series if n is not None]
@@ -178,10 +197,12 @@ def price_word(delta):
 
 def cross_signal(net, dnet, delta):
     """持仓×价格 8 格矩阵。返回 (信号, 含义)。"""
+    if net is None:
+        return "持仓缺失", "本期没有该品种持仓数据"
     if delta is None:
         return "仅持仓·价格缺失", "盲区未校正，结论降级为仅持仓口径"
     if dnet is None:
-        return "缺ΔNet", "本周持仓变动缺失"
+        return "缺ΔNet", "没有上周持仓可比较"
     up = delta > BAND
     down = delta < -BAND
     if net >= 0:  # 净多
@@ -278,12 +299,12 @@ def render(report_iso, today_iso, results, token):
             if r["delta"] is not None
         ]
         out.append(
-            f"> **盲区提示**：本期持仓截至周二报告日 **{report_iso}**，此后到 **{today_iso}** "
+            f"> **盲区提示**：本期持仓截至 **{report_iso}**，此后到 **{today_iso}** "
             f"代理价格变动：{'，'.join(moves)}。盲区内若价格剧烈反向，相关结论需打折。\n"
         )
     else:
         out.append(
-            f"> **盲区提示**：本期持仓截至周二报告日 **{report_iso}**。"
+            f"> **盲区提示**：本期持仓截至 **{report_iso}**。"
             f"本次未取到价格（未设 TUSHARE_TOKEN 或取数失败），交叉层降级为**仅持仓口径，盲区未校正**。\n"
         )
 
@@ -294,8 +315,10 @@ def render(report_iso, today_iso, results, token):
     out.append("|---|---|---|---|---|---|---|---|")
     for r in results:
         sig, _meaning = r["signal"]
+        net = r["net"]
+        net_cell = "—" if net is None else f"{net_dir(net)} {fmt_net(net)}"
         out.append(
-            f"| {r['prefix']} | {net_dir(r['net'])} {fmt_net(r['net'])} | "
+            f"| {r['prefix']} | {net_cell} | "
             f"{dnet_dir(r['dnet'])} | {fmt_pct(r['pct'], r['n'])} | "
             f"{fmt_delta(r['delta'])} | {price_word(r['delta'])} | "
             f"{sig} | {r['trigger']} |"
@@ -315,7 +338,11 @@ def render(report_iso, today_iso, results, token):
         "> - 价格为 Tushare 国内/指数**代理**，与海外同向；盲区Δ% =(最新−报告日)/报告日。"
     )
     out.append(f"> - 价格来源：{'；'.join(srcs)}。")
-    out.append("> - 52周分位 = 近 52 周内 Net ≤ 当前值占比（rank-based，可复现）。")
+    out.append("> - ΔNet 1W = 本期净持仓减去上个自然周最后一期有效净持仓；缺上周数据则留空。")
+    out.append(
+        "> - 52周分位 = 含本周的最近 52 个自然周，每周取截至本期的最后一份有效快照；"
+        "分位为 Net ≤ 当前值的占比。"
+    )
     out.append(
         "> - 交叉信号 = 持仓×价格矩阵；极端分位(>90%/<10%)是否兑现取决于价格方向。"
     )
@@ -344,9 +371,10 @@ def build(report_arg, use_price):
     results = []
     for prefix, plabel, api, codes in CROSS:
         net = to_int(row.get(f"{prefix}-净"))
-        dnet = to_int(row.get(f"{prefix}-Δ净"))
-        series = [to_int(r.get(f"{prefix}-净")) for r in rows[: idx + 1]]
-        pct, n = pct_rank(series, net) if net is not None else (None, 0)
+        snapshots = weekly_nets(rows, f"{prefix}-净", report_iso)
+        previous = snapshots.get(week_start(report_iso) - timedelta(weeks=1))
+        dnet = net - previous if net is not None and previous is not None else None
+        pct, n = pct_rank(list(snapshots.values()), net) if net is not None else (None, 0)
         price = blind_spot(api, codes, token, report_iso) if use_price else None
         delta = price["delta"] if price else None
         results.append(
