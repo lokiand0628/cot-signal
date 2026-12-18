@@ -13,7 +13,7 @@ CFTC COT 全量历史数据拉取（Legacy + Disaggregated 两套数据集）
   MM-金 / MM-铜                                  → 净（Managed Money）
 
   净   = 多 − 空
-  Δ净  = ΔLong − ΔShort（环比上一报告周，直接取 CFTC change_* 字段）
+  Δ净  = ΔLong − ΔShort（按上一报告期比较，直接取 CFTC change_* 字段）
 
 输出（默认当前目录）:
   - cot_weekly_all.csv          (全量)
@@ -164,7 +164,7 @@ def write_csv(filepath, dates, rows_by_date):
                 for key in keys:
                     row.append(cell(rows_by_date, d, prefix, key))
             w.writerow(row)
-    print(f"  → {filepath} ({len(dates)} 周)", flush=True)
+    print(f"  → {filepath} ({len(dates)} 期)", flush=True)
 
 
 def generate_split_files(rows_by_date, years_per_file: int = 5):
@@ -205,7 +205,7 @@ def main():
     # 全量文件
     all_file = os.path.join(OUTPUT_DIR, "cot_weekly_all.csv")
     write_csv(all_file, sorted(rows_by_date.keys()), rows_by_date)
-    print(f"\n完成全量(共 {len(rows_by_date)} 周)", flush=True)
+    print(f"\n完成全量(共 {len(rows_by_date)} 期)", flush=True)
 
     # 分段文件
     print("\n生成分段 CSV...", flush=True)
